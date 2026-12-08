@@ -8,4 +8,4 @@ Eigenständiges Notstrommanagement für Home Assistant und Ubuntu. Die Anzeige b
 - TaskCenter: Incident und Ereignisjournal.
 - Living Energy 1.1.2: Visualisierung und Simulation.
 
-Die produktiven HA-YAML-Dateien müssen noch exportiert werden. Kein echter Stromausfall- oder Shutdown-Test durchgeführt.
+Die beiden bereitgestellten produktiven HA-YAML-Exporte sind unter `home-assistant/automations/` archiviert. Das geplante Python-Backend arbeitet unabhängig von Living Energy; die Anzeige bleibt dort oberhalb des Hauses und ist auch manuell im Normalbetrieb aufrufbar. Kein echter Stromausfall- oder Shutdown-Test durchgeführt.
