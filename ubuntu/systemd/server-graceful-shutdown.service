@@ -2,6 +2,7 @@
 Description=Graceful shutdown of server applications
 Requires=docker.service
 After=docker.service
+
 [Service]
 Type=oneshot
 RemainAfterExit=yes
@@ -11,5 +12,6 @@ ExecStop=/usr/bin/docker compose -f /opt/meter-ai/compose.yaml stop -t 30 meter-
 ExecStop=/usr/bin/docker compose -f /opt/paperless/compose.yaml stop -t 60 db
 ExecStop=/usr/bin/docker compose -f /opt/paperless/compose.yaml stop -t 30 broker
 TimeoutStopSec=300
+
 [Install]
 WantedBy=multi-user.target
