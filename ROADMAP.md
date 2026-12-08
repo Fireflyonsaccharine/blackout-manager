@@ -5,7 +5,8 @@
 - [x] Beide produktiven YAML-Exporte unverändert als Referenz archiviert
 - [x] Ubuntu-Abschaltkonfiguration dokumentiert
 - [x] HA-REST-Sensoren des /system-Endpunkts aus produktiver configuration.yaml archiviert
-- [ ] Ubuntu-Dateien und Monitoring-API mit Ist-Stand abgleichen
+- [x] Monitoring-API aus produktivem Quellcode archiviert
+- [ ] Ubuntu-Konfiguration und systemd-Dienstdefinitionen mit Ist-Stand abgleichen
 - [ ] Wiederanlauf dokumentieren (Docker restart policies prüfen)
 
 ## Phase 1 – Eigenständiges HA-Backend (0.1.0 geplant)
