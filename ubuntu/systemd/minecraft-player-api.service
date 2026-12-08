@@ -1,0 +1,14 @@
+[Unit]
+Description=Minecraft Bedrock Player API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /usr/local/bin/minecraft-player-api.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
