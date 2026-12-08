@@ -1,0 +1,275 @@
+alias: USV – Notstrom komplett
+description: >-
+  Stromausfall, Backup, NAS-Shutdown, HA-Shutdown, Ubuntu-Akkuüberwachung und
+  Wiederherstellung.
+triggers:
+  - trigger: state
+    entity_id: sensor.datacenter_apc_bx500mi_status
+    from: Online
+    to: On Battery, Battery Discharging
+    id: stromausfall
+  - trigger: numeric_state
+    entity_id: sensor.datacenter_apc_bx500mi_batterie_ladung
+    below: 31
+    id: backup
+  - trigger: numeric_state
+    entity_id: sensor.datacenter_apc_bx500mi_batterie_ladung
+    below: 21
+    id: nas
+  - trigger: numeric_state
+    entity_id: sensor.datacenter_apc_bx500mi_batterie_ladung
+    below: 11
+    id: ha_shutdown
+  - trigger: time_pattern
+    minutes: /5
+    id: status
+  - trigger: state
+    entity_id: sensor.datacenter_apc_bx500mi_status
+    from: On Battery, Battery Discharging
+    to: Online
+    id: netz_wieder_da
+  - trigger: state
+    entity_id: sensor.minecraft_akku_status
+    to: discharging
+    id: ubuntu_stromausfall
+  - trigger: numeric_state
+    entity_id: sensor.minecraft_akku
+    below: 51
+    id: ubuntu_warnung
+  - trigger: numeric_state
+    entity_id: sensor.minecraft_akku
+    below: 41
+    id: ubuntu_kritisch
+  - trigger: numeric_state
+    entity_id: sensor.minecraft_akku
+    below: 31
+    id: ubuntu_shutdown
+  - trigger: state
+    entity_id: sensor.minecraft_netzteil
+    from: Nicht angeschlossen
+    to: Angeschlossen
+    id: ubuntu_netz_wieder_da
+conditions: []
+actions:
+  - variables:
+      ubuntu_akku: '{{ states(''sensor.minecraft_akku'') }}'
+      ubuntu_restzeit: >-
+        {% set s = states('sensor.minecraft_shutdown_restzeit') %} {% if
+        is_number(s) %}
+          {{ (s | float / 60) | round(0) | int }} Minuten
+        {% elif is_state('sensor.minecraft_akku_status', 'discharging') %}
+          Wird berechnet
+        {% else %}
+          Nicht erforderlich
+        {% endif %}
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: stromausfall
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: ⚠️ STROMAUSFALL
+              message: >-
+                Die APC BX500MI läuft jetzt auf Batteriebetrieb. Batterie: {{
+                states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %.
+                Restlaufzeit: {{ (states('sensor.myups_batterielaufzeit') |
+                int(0) / 60) | round(0) }} Minuten.
+      - conditions:
+          - condition: trigger
+            id: backup
+          - condition: state
+            entity_id: sensor.datacenter_apc_bx500mi_status
+            state: On Battery, Battery Discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            continue_on_error: true
+            data:
+              title: 🟡 USV – BACKUP WIRD ERSTELLT
+              message: >-
+                Die USV-Batterie ist auf {{
+                states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %
+                gefallen. Ein Home-Assistant-Backup wird jetzt erstellt.
+          - action: backup.create_automatic
+          - wait_for_trigger:
+              - trigger: state
+                entity_id: event.backup_automatic_backup
+                attribute: event_type
+                to: completed
+              - trigger: state
+                entity_id: event.backup_automatic_backup
+                attribute: event_type
+                to: failed
+            timeout: '00:10:00'
+            continue_on_timeout: true
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: |-
+                      {{ wait.completed and
+                         wait.trigger.to_state.attributes.event_type
+                         == 'completed' }}
+                sequence:
+                  - action: notify.mobile_app_alderbabbsack
+                    data:
+                      title: ✅ USV – BACKUP ERFOLGREICH
+                      message: Das Home-Assistant-Backup wurde erfolgreich erstellt.
+            default:
+              - action: notify.mobile_app_alderbabbsack
+                data:
+                  title: ⚠️ USV – BACKUP NICHT BESTÄTIGT
+                  message: >-
+                    Das Home-Assistant-Backup ist fehlgeschlagen oder der
+                    Abschluss konnte nicht rechtzeitig bestätigt werden.
+      - conditions:
+          - condition: trigger
+            id: nas
+          - condition: state
+            entity_id: sensor.datacenter_apc_bx500mi_status
+            state: On Battery, Battery Discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            continue_on_error: true
+            data:
+              title: 🟠 USV – SYNOLOGY WIRD HERUNTERGEFAHREN
+              message: >-
+                Die USV-Batterie ist auf {{
+                states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %
+                gefallen. Die Synology wird jetzt kontrolliert heruntergefahren.
+                Restlaufzeit: {{ (states('sensor.myups_batterielaufzeit') |
+                int(0) / 60) | round(0) }} Minuten.
+          - action: button.press
+            target:
+              entity_id: button.wk_nas_shutdown
+      - conditions:
+          - condition: trigger
+            id: ha_shutdown
+          - condition: state
+            entity_id: sensor.datacenter_apc_bx500mi_status
+            state: On Battery, Battery Discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            continue_on_error: true
+            data:
+              title: 🔴 USV – HOME ASSISTANT WIRD HERUNTERGEFAHREN
+              message: >-
+                Die USV-Batterie ist auf {{
+                states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %
+                gefallen. Home Assistant wird jetzt kontrolliert
+                heruntergefahren. Restlaufzeit: {{
+                (states('sensor.myups_batterielaufzeit') | int(0) / 60) |
+                round(0) }} Minuten.
+          - delay:
+              seconds: 5
+          - condition: state
+            entity_id: sensor.datacenter_apc_bx500mi_status
+            state: On Battery, Battery Discharging
+          - action: hassio.host_shutdown
+      - conditions:
+          - condition: trigger
+            id: status
+          - condition: or
+            conditions:
+              - condition: state
+                entity_id: sensor.datacenter_apc_bx500mi_status
+                state: On Battery, Battery Discharging
+              - condition: state
+                entity_id: sensor.minecraft_akku_status
+                state: discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: 🔋 NOTSTROM – SYSTEMSTATUS
+              message: >
+                APC USV:
+
+                Status: {{ states('sensor.datacenter_apc_bx500mi_status') }}
+
+                Akku: {{ states('sensor.datacenter_apc_bx500mi_batterie_ladung')
+                }} %
+
+                Restlaufzeit: {{ (states('sensor.myups_batterielaufzeit') |
+                int(0) / 60) | round(0) }} Minuten
+
+
+                Ubuntu-Server:
+
+                Status: {{ states('sensor.minecraft_akku_status') }}
+
+                Akku: {{ ubuntu_akku }} %
+
+                Zeit bis Notabschaltung: {{ ubuntu_restzeit }}
+      - conditions:
+          - condition: trigger
+            id: netz_wieder_da
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: ✅ STROM WIEDER DA
+              message: >-
+                Die Netzversorgung ist wiederhergestellt. Die APC BX500MI läuft
+                wieder im Netzbetrieb. Batterie: {{
+                states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %.
+      - conditions:
+          - condition: trigger
+            id: ubuntu_stromausfall
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: ⚠️ UBUNTU – AKKUBETRIEB
+              message: >-
+                Der Ubuntu-Server läuft auf seinem internen Akku. Akkustand: {{
+                ubuntu_akku }} %. Zeit bis Notabschaltung: {{ ubuntu_restzeit
+                }}.
+      - conditions:
+          - condition: trigger
+            id: ubuntu_warnung
+          - condition: state
+            entity_id: sensor.minecraft_akku_status
+            state: discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: 🟡 UBUNTU – AKKUWARNUNG
+              message: >-
+                Akkustand: {{ ubuntu_akku }} %. Zeit bis Notabschaltung: {{
+                ubuntu_restzeit }}.
+      - conditions:
+          - condition: trigger
+            id: ubuntu_kritisch
+          - condition: state
+            entity_id: sensor.minecraft_akku_status
+            state: discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: 🟠 UBUNTU – AKKU KRITISCH
+              message: >-
+                Akkustand: {{ ubuntu_akku }} %. Zeit bis Notabschaltung: {{
+                ubuntu_restzeit }}.
+      - conditions:
+          - condition: trigger
+            id: ubuntu_shutdown
+          - condition: state
+            entity_id: sensor.minecraft_akku_status
+            state: discharging
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: 🔴 UBUNTU – ABSCHALTGRENZE ERREICHT
+              message: >-
+                Akkustand: {{ ubuntu_akku }} %. Die lokale Notabschaltung ist
+                vorgesehen. Minecraft, Paperless, PostgreSQL, Redis und Meter AI
+                sollen durch Ubuntu kontrolliert beendet werden.
+      - conditions:
+          - condition: trigger
+            id: ubuntu_netz_wieder_da
+        sequence:
+          - action: notify.mobile_app_alderbabbsack
+            data:
+              title: ✅ UBUNTU – STROM WIEDER DA
+              message: >-
+                Die Netzversorgung des Ubuntu-Servers ist wiederhergestellt.
+                Akkustand: {{ ubuntu_akku }} %.
+mode: parallel
+max: 20
