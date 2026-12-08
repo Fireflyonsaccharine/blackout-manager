@@ -10,7 +10,8 @@
 - [x] Wiederanlauf dokumentiert; alle vier Docker-Container verwenden unless-stopped
 
 ## Offene Infrastrukturmaßnahme
-- [ ] Kontrollierten Docker-Wiederanlauf implementieren und prüfen (siehe docs/recovery.md)
+- [x] Kontrollierten Docker-Wiederanlauf konfigurieren und statisch prüfen (siehe docs/recovery.md)
+- [ ] Tatsächlichen Docker-Wiederanlauf bei geplantem Neustart testen
 - [ ] Automatisches Einschalten nach Netzrückkehr prüfen
 
 ## Phase 1 – Eigenständiges HA-Backend (0.1.0 geplant)
