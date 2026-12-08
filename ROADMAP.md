@@ -6,7 +6,7 @@
 - [x] Ubuntu-Abschaltkonfiguration dokumentiert
 - [x] HA-REST-Sensoren des /system-Endpunkts aus produktiver configuration.yaml archiviert
 - [x] Monitoring-API aus produktivem Quellcode archiviert
-- [ ] Ubuntu-Konfiguration und systemd-Dienstdefinitionen mit Ist-Stand abgleichen
+- [x] Ubuntu-Konfiguration und systemd-Dienstdefinitionen mit Ist-Stand abgeglichen und archiviert (UPower ohne Herstellerkommentare)
 - [ ] Wiederanlauf dokumentieren (Docker restart policies prüfen)
 
 ## Phase 1 – Eigenständiges HA-Backend (0.1.0 geplant)
