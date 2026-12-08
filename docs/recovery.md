@@ -16,3 +16,7 @@ Der bestehende server-graceful-shutdown.service stoppt die Container explizit mi
 - Keine produktiven Neustarts oder Abschalttests ohne Freigabe.
 
 Die tatsächliche Wiederanlauffähigkeit ist noch nicht bestätigt. Die Bestandsaufnahme ist abgeschlossen; die Behebung bleibt offen.
+
+## Umsetzung 2026-12-08
+
+Startup-Drop-in unter ubuntu/systemd/server-graceful-shutdown.service.d/startup.conf eingerichtet. systemd daemon-reload und statische Prüfung erfolgt; beide Startbefehle und vier Stopbefehle vorhanden. Dienst active (exited), enabled. Alle vier Container laufen, Paperless, PostgreSQL und Redis healthy. Keine Dienste neu gestartet. Tatsächlicher Wiederanlauf und automatisches Einschalten nach Netzrückkehr bleiben ungetestet.
