@@ -1,0 +1,359 @@
+alias: Living Energy – Blackout History
+description: >-
+  Dokumentiert Stromausfälle als Security Incident im TaskCenter, einschließlich
+  der Notstromüberwachung des Ubuntu-Servers.
+triggers:
+  - trigger: state
+    entity_id: sensor.datacenter_apc_bx500mi_status
+    to: On Battery, Battery Discharging
+    id: blackout
+  - trigger: state
+    entity_id: sensor.datacenter_apc_bx500mi_status
+    to: Online
+    id: recovery
+  - trigger: homeassistant
+    event: start
+    id: restart
+  - trigger: state
+    entity_id: sensor.minecraft_akku_status
+    to: discharging
+    id: ubuntu_akku
+  - trigger: numeric_state
+    entity_id: sensor.minecraft_akku
+    below: 51
+    id: ubuntu_warnung
+  - trigger: numeric_state
+    entity_id: sensor.minecraft_akku
+    below: 41
+    id: ubuntu_kritisch
+  - trigger: numeric_state
+    entity_id: sensor.minecraft_akku
+    below: 31
+    id: ubuntu_shutdown
+  - trigger: state
+    entity_id: sensor.minecraft_akku
+    to: unavailable
+    for: '00:00:30'
+    id: ubuntu_offline
+  - trigger: state
+    entity_id: sensor.minecraft_netzteil
+    from: Nicht angeschlossen
+    to: Angeschlossen
+    id: ubuntu_recovery
+conditions: []
+actions:
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - delay: '00:00:30'
+  - variables:
+      ubuntu_akku: '{{ states(''sensor.minecraft_akku'') }}'
+      ubuntu_status: '{{ states(''sensor.minecraft_akku_status'') }}'
+      ubuntu_netzteil: '{{ states(''sensor.minecraft_netzteil'') }}'
+      ubuntu_restzeit: >-
+        {% set s = states('sensor.minecraft_akku_restlaufzeit') %} {% if
+        is_number(s) %}
+          {{ s | int // 60 }} Minuten und
+          {{ s | int % 60 }} Sekunden
+        {% elif ubuntu_status == 'discharging' %}
+          Wird berechnet
+        {% else %}
+          Nicht verfügbar
+        {% endif %}
+      ubuntu_shutdown_restzeit: >-
+        {% set s = states('sensor.minecraft_shutdown_restzeit') %} {% if
+        is_number(s) %}
+          {{ s | int // 60 }} Minuten und
+          {{ s | int % 60 }} Sekunden
+        {% elif ubuntu_status == 'discharging' %}
+          Wird berechnet
+        {% else %}
+          Nicht verfügbar
+        {% endif %}
+  - choose:
+      - conditions:
+          - condition: trigger
+            id:
+              - blackout
+              - restart
+          - condition: state
+            entity_id: sensor.datacenter_apc_bx500mi_status
+            state: On Battery, Battery Discharging
+          - condition: template
+            value_template: '{{ states(''input_text.blackout_ticket_id'') in ['''', ''0''] }}'
+        sequence:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.blackout_beginn
+            data:
+              timestamp: '{{ now().timestamp() }}'
+          - action: taskcenter.create_ticket
+            data:
+              ticket_type: INC
+              opened_by: KI
+              assigned_to: Timo
+              security_incident: true
+              title: Stromausfall – {{ now().strftime('%d.%m.%Y – %H:%M') }}
+              description: >
+                Ein Ausfall der Netzstromversorgung wurde erkannt.
+
+
+                Ausfall erkannt:
+
+                {{ states('input_datetime.blackout_beginn') }}
+
+
+                APC USV
+
+                --------------------
+
+                Status: {{ states('sensor.datacenter_apc_bx500mi_status') }}
+
+                Ladestand: {{
+                states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %
+
+                Restlaufzeit:
+
+                {% set s = states('sensor.myups_batterielaufzeit') | int(-1) %}
+
+                {{ (s // 60 ~ ' Minuten und ' ~ s % 60 ~ ' Sekunden') if s >= 0
+                else 'Nicht verfügbar' }}
+
+
+                Ubuntu-Server
+
+                --------------------
+
+                Netzteil: {{ ubuntu_netzteil }}
+
+                Akkuzustand: {{ ubuntu_status }}
+
+                Akkustand: {{ ubuntu_akku }} %
+
+                Restlaufzeit: {{ ubuntu_restzeit }}
+
+                Zeit bis Notabschaltung: {{ ubuntu_shutdown_restzeit }}
+
+                Abschaltgrenze: {{
+                states('sensor.minecraft_shutdown_akkugrenze') }} %
+
+
+                Überwachte Anwendungen:
+
+                - Minecraft Bedrock
+
+                - Paperless-ngx
+
+                - PostgreSQL
+
+                - Redis
+
+                - Meter AI
+
+
+                Die Notabschaltung des Ubuntu-Servers erfolgt
+
+                eigenständig durch das Betriebssystem.
+
+
+                Automatisch erstellt durch Living Energy.
+              priority: Kritisch
+              status: In Bearbeitung
+              category: Stromversorgung
+            response_variable: blackout_ticket
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.blackout_ticket_id
+            data:
+              value: '{{ blackout_ticket.ticket.id }}'
+          - action: taskcenter.set_ticket_tags
+            data:
+              ticket_id: '{{ blackout_ticket.ticket.id }}'
+              actor: KI
+              tags:
+                - blackout
+            response_variable: tag_result
+      - conditions:
+          - condition: trigger
+            id:
+              - ubuntu_akku
+              - ubuntu_warnung
+              - ubuntu_kritisch
+              - ubuntu_shutdown
+              - ubuntu_offline
+              - ubuntu_recovery
+          - condition: template
+            value_template: '{{ states(''input_text.blackout_ticket_id'') | int(0) > 0 }}'
+          - condition: template
+            value_template: |-
+              {{ trigger.id in ['ubuntu_offline', 'ubuntu_recovery']
+                 or is_state('sensor.minecraft_akku_status', 'discharging') }}
+        sequence:
+          - action: taskcenter.add_comment
+            data:
+              ticket_id: '{{ states(''input_text.blackout_ticket_id'') | int }}'
+              author: KI
+              visibility: internal
+              comment: |
+                {% if trigger.id == 'ubuntu_akku' %}
+                ⚠️ UBUNTU – AKKUBETRIEB
+                Der Ubuntu-Server läuft auf seinem internen Akku.
+
+                {% elif trigger.id == 'ubuntu_warnung' %}
+                🟡 UBUNTU – AKKUWARNUNG
+                Die Warnschwelle von 50 % wurde erreicht.
+
+                {% elif trigger.id == 'ubuntu_kritisch' %}
+                🟠 UBUNTU – AKKU KRITISCH
+                Die kritische Schwelle von 40 % wurde erreicht.
+
+                {% elif trigger.id == 'ubuntu_shutdown' %}
+                🔴 UBUNTU – NOTABSCHALTUNG
+                Die Abschaltgrenze von 30 % wurde erreicht.
+                Ubuntu übernimmt die lokale Notabschaltung.
+
+                {% elif trigger.id == 'ubuntu_offline' %}
+                ⚫ UBUNTU – NICHT ERREICHBAR
+                Die Überwachung des Ubuntu-Servers ist ausgefallen.
+                Eine erfolgreiche Abschaltung kann nicht bestätigt werden.
+
+                {% elif trigger.id == 'ubuntu_recovery' %}
+                🟢 UBUNTU – NETZVERSORGUNG WIEDERHERGESTELLT
+                Das Netzteil ist wieder angeschlossen.
+                {% endif %}
+
+                Zeitpunkt: {{ now().strftime('%d.%m.%Y – %H:%M:%S') }}
+                Akkustand: {{ ubuntu_akku }} %
+                Akkuzustand: {{ ubuntu_status }}
+                Netzteil: {{ ubuntu_netzteil }}
+                Restlaufzeit: {{ ubuntu_restzeit }}
+                Zeit bis Abschaltung: {{ ubuntu_shutdown_restzeit }}
+
+                Automatisch dokumentiert durch Living Energy.
+            response_variable: journal_result
+      - conditions:
+          - condition: trigger
+            id:
+              - recovery
+              - restart
+          - condition: state
+            entity_id: sensor.datacenter_apc_bx500mi_status
+            state: Online
+          - condition: template
+            value_template: '{{ states(''input_text.blackout_ticket_id'') | int(0) > 0 }}'
+        sequence:
+          - variables:
+              ticket_id: '{{ states(''input_text.blackout_ticket_id'') | int }}'
+              beginn: '{{ as_timestamp(states(''input_datetime.blackout_beginn'')) }}'
+              ende: '{{ now().timestamp() }}'
+              dauer: '{{ [0, (ende | float - beginn | float) | int] | max }}'
+          - action: taskcenter.get_tickets
+            response_variable: ticket_list
+          - variables:
+              ticket_status: |-
+                {{ ticket_list.tickets
+                   | selectattr('id', 'eq', ticket_id | int)
+                   | map(attribute='status')
+                   | first | default('Nicht gefunden') }}
+          - if:
+              - condition: template
+                value_template: '{{ ticket_status not in [''Gelöst'', ''Geschlossen''] }}'
+            then:
+              - action: taskcenter.update_ticket
+                data:
+                  ticket_id: '{{ ticket_id }}'
+                  actor: KI
+                  status: Gelöst
+                  closure_reason: >
+                    Die Netzstromversorgung wurde wiederhergestellt.
+
+
+                    Ausfallbeginn (erkannt):
+
+                    {{ beginn | float | timestamp_custom('%d.%m.%Y um %H:%M:%S
+                    Uhr', true) }}
+
+
+                    Stromrückkehr (erkannt):
+
+                    {{ ende | float | timestamp_custom('%d.%m.%Y um %H:%M:%S
+                    Uhr', true) }}
+
+
+                    Erfasste Ausfalldauer:
+
+                    {{ dauer | int // 3600 }} Stunden,
+
+                    {{ (dauer | int % 3600) // 60 }} Minuten,
+
+                    {{ dauer | int % 60 }} Sekunden
+
+
+                    APC USV
+
+                    --------------------
+
+                    Status: Online
+
+                    Ladestand: {{
+                    states('sensor.datacenter_apc_bx500mi_batterie_ladung') }} %
+
+
+                    Ubuntu-Server
+
+                    --------------------
+
+                    Netzteil: {{ ubuntu_netzteil }}
+
+                    Akkuzustand: {{ ubuntu_status }}
+
+                    Akkustand: {{ ubuntu_akku }} %
+
+                    Minecraft-Dienst: {{
+                    states('sensor.minecraft_server_status') }}
+
+
+                    {% if ubuntu_akku in ['unknown', 'unavailable'] %}
+
+                    Der Ubuntu-Server ist aktuell nicht überwachbar.
+
+                    Eine manuelle Überprüfung ist erforderlich.
+
+                    {% endif %}
+
+
+                    {% if trigger.id == 'restart' or
+                      (trigger.from_state is defined and
+                       trigger.from_state is not none and
+                       trigger.from_state.state in ['unknown', 'unavailable']) %}
+                    Hinweis: Der genaue Zeitpunkt der Stromrückkehr
+
+                    ist aufgrund einer Überwachungslücke nicht bekannt.
+
+                    {% endif %}
+
+
+                    Ereignisse während einer Abschaltung von
+
+                    Home Assistant konnten nicht erfasst werden.
+
+
+                    Automatisch dokumentiert durch Living Energy.
+                response_variable: resolve_result
+          - if:
+              - condition: template
+                value_template: '{{ ticket_status != ''Geschlossen'' }}'
+            then:
+              - action: taskcenter.close_ticket
+                data:
+                  ticket_id: '{{ ticket_id }}'
+                  actor: KI
+                response_variable: close_result
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.blackout_ticket_id
+            data:
+              value: '0'
+mode: queued
+max: 20
