@@ -1,0 +1,94 @@
+# Original REST block from configuration.yaml, lines 1009–1099.
+# Reference only; do not add alongside the existing configuration.
+rest:
+  - resource: http://192.168.40.10:8765/system
+    scan_interval: 15
+    timeout: 5
+    sensor:
+      - name: "Minecraft CPU Auslastung"
+        unique_id: minecraft_cpu_percent
+        value_template: "{{ value_json.cpu_percent }}"
+        unit_of_measurement: "%"
+
+      - name: "Minecraft CPU Temperatur"
+        unique_id: minecraft_cpu_temp
+        value_template: "{{ value_json.cpu_temp_c }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+
+      - name: "Minecraft RAM Auslastung"
+        unique_id: minecraft_ram_percent
+        value_template: "{{ value_json.ram_percent }}"
+        unit_of_measurement: "%"
+
+      - name: "Minecraft RAM Belegt"
+        unique_id: minecraft_ram_used
+        value_template: "{{ value_json.ram_used_gib }}"
+        unit_of_measurement: "GiB"
+
+      - name: "Minecraft RAM Gesamt"
+        unique_id: minecraft_ram_total
+        value_template: "{{ value_json.ram_total_gib }}"
+        unit_of_measurement: "GiB"
+
+      - name: "Minecraft Festplatte Belegt"
+        unique_id: minecraft_disk_percent
+        value_template: "{{ value_json.disk_percent }}"
+        unit_of_measurement: "%"
+
+      - name: "Minecraft Festplatte Frei"
+        unique_id: minecraft_disk_free
+        value_template: "{{ value_json.disk_free_gib }}"
+        unit_of_measurement: "GiB"
+
+      - name: "Minecraft Festplatte Gesamt"
+        unique_id: minecraft_disk_total
+        value_template: "{{ value_json.disk_total_gib }}"
+        unit_of_measurement: "GiB"
+
+      - name: "Minecraft Akku"
+        unique_id: minecraft_battery_percent
+        value_template: "{{ value_json.battery_percent }}"
+        unit_of_measurement: "%"
+      - name: "Minecraft Akku Status"
+        unique_id: minecraft_battery_state
+        value_template: "{{ value_json.battery_state }}"
+
+      - name: "Minecraft Akku Restlaufzeit"
+        unique_id: minecraft_battery_runtime
+        value_template: "{{ value_json.battery_runtime_seconds }}"
+        availability: "{{ value_json.battery_runtime_seconds is number }}"
+        unit_of_measurement: "s"
+        device_class: duration
+        state_class: measurement
+
+      - name: "Minecraft Akku Entladeleistung"
+        unique_id: minecraft_battery_discharge
+        value_template: "{{ value_json.battery_discharge_w }}"
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      - name: "Minecraft Shutdown Restzeit"
+        unique_id: minecraft_shutdown_runtime
+        value_template: "{{ value_json.battery_shutdown_seconds }}"
+        availability: "{{ value_json.battery_shutdown_seconds is number }}"
+        unit_of_measurement: "s"
+        device_class: duration
+        state_class: measurement
+
+      - name: "Minecraft Shutdown Akkugrenze"
+        unique_id: minecraft_shutdown_threshold
+        value_template: "{{ value_json.battery_shutdown_threshold }}"
+        unit_of_measurement: "%"
+      - name: "Minecraft Netzteil"
+        unique_id: minecraft_power_connected
+        value_template: >
+          {{ 'Angeschlossen' if value_json.power_connected
+             else 'Nicht angeschlossen' }}
+
+      - name: "Minecraft Server Uptime"
+        unique_id: minecraft_server_uptime
+        value_template: >
+          {{ (value_json.uptime_seconds | int / 3600) | round(1) }}
+        unit_of_measurement: "h"
